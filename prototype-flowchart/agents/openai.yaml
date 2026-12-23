@@ -1,0 +1,4 @@
+interface:
+  display_name: "原型效果圖與互動流程圖"
+  short_description: "先比較介面效果圖，再串連操作路徑，逐頁回看歷史版本與分支"
+  default_prompt: "使用 $prototype-flowchart 先設計平台的關鍵畫面，再把選定的效果圖串成可切換版本的互動流程圖。"

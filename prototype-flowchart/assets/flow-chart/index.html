@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow chart</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#182f45;background:#eff4f7;font:15px/1.5 system-ui,sans-serif}
+header,nav,.tools,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{background:white;padding:16px 4%;justify-content:space-between;border-bottom:1px solid #ccdce4}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0 auto 0 0}
+button,select,a{font:inherit;color:#185f65;border:1px solid #cbdddd;background:white;padding:5px 10px;border-radius:8px;cursor:pointer;max-width:100%}
+button:hover,a:hover{background:#e5f4f1}
+[aria-pressed=true]{background:#116761;color:white}
+main{padding:24px 3% 64px}
+section{flex:1;min-width:0;text-align:center;overflow-wrap:anywhere}
+article{max-width:460px;margin:auto;background:white;border:1px solid #d6e1e6;border-radius:15px;padding:14px;text-align:left;box-shadow:0 6px 18px #12345609}
+article:focus{outline:3px solid #13857b}
+small{display:block;color:#536b7d;margin:8px 0}
+.photo{width:100%;padding:0;overflow:hidden;display:block}
+img{width:100%;display:block}
+.children{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.children section{flex:1 1 265px}
+.edge{padding:12px 0;color:#116761;font-weight:600}
+.edge:before{content:"↓ ";font-size:20px}
+.row{margin-top:10px}
+.plan{border:1px dashed #899ba5;padding:8px;margin-top:8px}
+dialog{width:min(96vw,1500px);border:0;border-radius:14px;color:inherit}
+dialog::backdrop{background:#102839cc}
+dialog img{max-height:78vh;object-fit:contain}
+@media(max-width:640px){.children{display:block}header{padding:12px}button,select{min-height:40px}}
+</style>
+<header><h1></h1><nav><select aria-label="篩選路徑"></select><button id="plans" aria-pressed="false">規劃分支</button><button id="reset">還原採用版本</button></nav></header>
+<main></main><dialog aria-label="原型大圖"></dialog>
+<script src="flow.js"></script>
+<script>
+const $=q=>document.querySelector(q), dlg=$('dialog'), filter=$('select'), pages=flow.pages
+$('h1').textContent=document.title=flow.title+' · 流程圖'
+let picks={}, focusId, showPlans=false
+const number=id=>picks[id]??pages[id].current
+const version=id=>pages[id].versions[number(id)-1]
+function add(parent,tag,text='',cls=''){
+  const el=document.createElement(tag)
+  el.textContent=text
+  el.className=cls
+  parent.append(el)
+  return el
+}
+function button(parent,label,fn,active){
+  const el=add(parent,'button',label)
+  el.onclick=fn
+  if(active!==undefined)el.setAttribute('aria-pressed',active)
+  return el
+}
+function choose(id,n){
+  picks[id]=n
+  render()
+  if(dlg.open) enlarge(id)
+  else document.getElementById('page-'+id).focus({preventScroll:true})
+}
+function bar(parent,id){
+  const page=pages[id], v=version(id), line=add(parent,'div','','tools')
+  add(line,'h2',page.title)
+  page.versions.forEach((_,i)=>button(line,'v'+(i+1),()=>choose(id,i+1),number(id)===i+1))
+  add(parent,'small',v.code+(number(id)===page.current?' · 採用':' · 歷史'))
+}
+function photo(parent,id){
+  const img=add(parent,'img')
+  img.alt=pages[id].title+' v'+number(id)
+  img.onerror=()=>img.replaceWith('圖片無法載入 '+version(id).image)
+  img.src=version(id).image
+}
+function enlarge(id){
+  focusId=id
+  dlg.replaceChildren()
+  button(dlg,'關閉 ×',()=>dlg.close())
+  bar(dlg,id)
+  if(version(id).image)photo(dlg,id)
+  else add(dlg,'p','待加入原型圖')
+  if(!dlg.open)dlg.showModal()
+  dlg.querySelector('button').focus()
+}
+dlg.onkeydown=e=>{
+  const d=({ArrowLeft:-1,ArrowRight:1})[e.key]
+  if(d && pages[focusId].versions[number(focusId)+d-1]){
+    e.preventDefault()
+    choose(focusId,number(focusId)+d)
+  }
+}
+function render(){
+  const paths=new Map()
+  function walk(id,path){
+    if(paths.has(id)||!pages[id]||!version(id))throw Error('請檢查主路徑或版本 '+id)
+    paths.set(id,[...path,id])
+    for(const [,to] of version(id).next||[])walk(to,paths.get(id))
+  }
+  walk(flow.root,[])
+  const selected=paths.has(filter.value)?filter.value:flow.root
+  filter.replaceChildren()
+  for(const [id,path] of paths)filter.add(new Option(id===flow.root?'全部路徑':path.slice(1).map(k=>pages[k].title).join(' › '),id))
+  filter.value=selected
+  const main=$('main')
+  main.replaceChildren()
+  function draw(parent,id,edge){
+    const v=version(id), box=add(parent,'section')
+    if(edge)add(box,'div',pages[edge[0]].title+' · '+edge[1],'edge')
+    const card=add(box,'article')
+    card.id='page-'+id
+    card.tabIndex=-1
+    bar(card,id)
+    if(v.image){
+      const zoom=button(card,'',()=>enlarge(id))
+      zoom.className='photo'
+      photo(zoom,id)
+    }else add(card,'div','待加入原型圖','plan')
+    const row=add(card,'div','','row')
+    if(v.demo){
+      const a=add(row,'a','開啟原型 ↗')
+      a.href=v.demo
+      a.target='_blank'
+      a.rel='noopener'
+    }
+    for(const [label,to] of v.links||[]){
+      if(!paths.has(to))throw Error('目的頁不可達 '+to)
+      button(row,label+' → '+pages[to].title,()=>{
+        filter.value=flow.root
+        render()
+        const target=document.getElementById('page-'+to)
+        target.focus()
+        target.scrollIntoView({block:'center'})
+      })
+    }
+    if(showPlans)for(const label of v.planned||[])add(card,'div','規劃 · '+label,'plan')
+    const kids=add(box,'div','','children')
+    for(const [label,to] of v.next||[]){
+      if(paths.get(selected).includes(to)||paths.get(to).includes(selected))draw(kids,to,[id,label])
+    }
+  }
+  draw(main,flow.root)
+}
+filter.onchange=render
+$('#plans').onclick=()=>{
+  showPlans=!showPlans
+  $('#plans').setAttribute('aria-pressed',showPlans)
+  render()
+}
+$('#reset').onclick=()=>{picks={};filter.value=flow.root;render()}
+render()
+</script></html>
